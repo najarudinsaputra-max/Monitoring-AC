@@ -14,6 +14,7 @@
 #acapp input:focus,#acapp select:focus,#acapp textarea:focus{border-color:#7DB87A;box-shadow:0 0 0 3px rgba(125,184,122,.25)}
 #acapp input[readonly]{background:#EAF1EC;font-weight:700;color:#3d7a3a}
 #acapp .btn{border:0;border-radius:999px;padding:10px 20px;background:#7DB87A;color:#fff;font-weight:700;cursor:pointer;transition:.15s}
+#acapp .btn:disabled{opacity:.85;cursor:wait}
 #acapp .btn:hover{background:#68a465}
 #acapp .btn.sec{background:#fff;color:#4B5A60;border:1px solid #DCE3DF}
 #acapp .btn.sm{padding:6px 12px;font-size:12px}
@@ -126,6 +127,7 @@ const LS={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return
 const saveState=()=>{if(!S.user)return LS.del('acapp_s');LS.set('acapp_s',{token:S.token,user:S.user,view:S.view,area:S.area,q:S.q,modal:S.modal});};
 const savePV=()=>{if(IS_PREVIEW)LS.set('acapp_pv',{users:PV.users,master:PV.master,units:PV.units});};
 function showLoading(m){const o=document.querySelector('#acapp #ldv');if(o)o.remove();$('').insertAdjacentHTML('beforeend','<div class="ld" id="ldv"><span class="spin dk"></span>'+esc(m)+'</div>');}
+function busy(b,on){b.disabled=on;b.innerHTML=on?'<span class="spin"></span>Menyimpan...':'Simpan';}
 function closeM(){const m=document.querySelector('#acapp #md');if(m)m.classList.remove('on');S.modal=null;LS.del('acapp_draft');saveState();}
 
 // ===== DATA DUMMY (Mode Preview) =====
@@ -145,7 +147,7 @@ const PV={
 async function api(action,d){
  d=d||{};
  if(IS_PREVIEW){
-  await new Promise(r=>setTimeout(r,action==='login'?800:150));
+  await new Promise(r=>setTimeout(r,action==='login'?800:action==='save'?700:150));
   if(action==='login'){const u=PV.users.find(x=>x.username===d.username&&x.password===d.password&&x.status!=='Nonaktif');
    return u?{ok:true,token:'pv',user:{username:u.username,nama:u.nama,role:u.role,areas:u.areas}}:{ok:false,msg:'Username atau password salah'};}
   if(action==='list'){let L=PV[d.table].slice();if(S.user&&S.user.role!=='Admin'&&d.table!=='users')L=L.filter(x=>myAreas().includes(x.area));return {ok:true,data:L};}
@@ -293,8 +295,9 @@ function openUnit(id){
   if(!LL.includes(row.lokasi)){$('#fl').classList.add('inv');return $('#fr').textContent='Pilih lokasi / mall dari daftar yang tersedia.';}
   if(!(row.jumlah>=1)){$('#fn').classList.add('inv');return $('#fr').textContent='Jumlah minimal 1.';}
   if(row.tahun<1980||row.tahun>REF_YEAR){$('#fy').classList.add('inv');return $('#fr').textContent='Tahun pemasangan harus antara 1980 dan '+REF_YEAR+'.';}
-  const r=await api('save',{table:'units',row:row});if(!r.ok)return $('#fr').textContent=r.msg||'Gagal menyimpan';
-  closeM();await loadAll();S.area=row.area;S.view='units';render();toast('Data tersimpan');};
+  const sb=$('#fs');busy(sb,true);$('#fr').textContent='';
+  const r=await api('save',{table:'units',row:row});if(!r.ok){busy(sb,false);return $('#fr').textContent=r.msg||'Gagal menyimpan';}
+  await loadAll();closeM();S.area=row.area;S.view='units';render();toast('Data tersimpan');};
 }
 
 // ===== MASTER LOKASI (Admin) =====
@@ -314,7 +317,7 @@ function openMaster(id){
  $('#md').classList.add('on');$('#fcx').onclick=()=>closeM();
  $('#fs').onclick=async()=>{const row={id:id||undefined,area:$('#ma').value,lokasi:$('#ml').value.trim().toUpperCase(),toko:$('#mt').value.trim().toUpperCase(),aktif:'Ya'};
   if(!row.lokasi||!row.toko)return $('#fr').textContent='Lokasi dan toko wajib diisi.';
-  const r=await api('save',{table:'master',row:row});if(!r.ok)return $('#fr').textContent=r.msg||'Gagal';closeM();await loadAll();S.area=row.area;render();toast('Data tersimpan');};
+  const sb=$('#fs');busy(sb,true);const r=await api('save',{table:'master',row:row});if(!r.ok){busy(sb,false);return $('#fr').textContent=r.msg||'Gagal';}await loadAll();closeM();S.area=row.area;render();toast('Data tersimpan');};
 }
 
 // ===== MANAJEMEN USER (Admin) =====
@@ -343,7 +346,7 @@ function openUser(id){
   if(!row.username||!row.nama)return $('#fr').textContent='Username dan nama wajib diisi.';
   if(!id&&!pw)return $('#fr').textContent='Password wajib diisi untuk user baru.';
   if(!id&&S.users.some(x=>x.username===row.username))return $('#fr').textContent='Username sudah dipakai.';
-  const r=await api('save',{table:'users',row:row});if(!r.ok)return $('#fr').textContent=r.msg||'Gagal';closeM();await loadAll();render();toast('User tersimpan');};
+  const sb=$('#fs');busy(sb,true);const r=await api('save',{table:'users',row:row});if(!r.ok){busy(sb,false);return $('#fr').textContent=r.msg||'Gagal';}await loadAll();closeM();render();toast('User tersimpan');};
 }
 (async function init(){
  const st=LS.get('acapp_s');
