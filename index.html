@@ -77,6 +77,10 @@
 #acapp .dd div{padding:10px 14px;cursor:pointer;font-size:13px}
 #acapp .dd div:hover{background:#EAF1EC}
 #acapp .dd .none{color:#8A979C;cursor:default}
+#acapp tr.clk{cursor:pointer}
+#acapp tr.clk:hover td{background:#F4F8F5}
+#acapp .mb.wide{max-width:900px}
+#acapp .mb table{min-width:640px}
 #acapp .empty{text-align:center;color:#8A979C;padding:30px}
 #acapp .pv{background:#F2CC5C;color:#5a4600;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px}
 @media(max-width:820px){
@@ -122,13 +126,13 @@ const MASTER_PREVIEW=[["Jabodetabek 1","BANGKA RAYA","AZKO"],["Jabodetabek 1","B
 
 const $=s=>document.querySelector('#acapp '+s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={user:null,token:'',units:[],master:[],users:[],view:'dashboard',area:'',q:'',modal:null};
+let S={user:null,token:'',units:[],master:[],users:[],view:'dashboard',area:'',q:'',modal:null,fromMaster:null,mf:'all'};
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
-const saveState=()=>{if(!S.user)return LS.del('acapp_s');LS.set('acapp_s',{token:S.token,user:S.user,view:S.view,area:S.area,q:S.q,modal:S.modal});};
+const saveState=()=>{if(!S.user)return LS.del('acapp_s');LS.set('acapp_s',{token:S.token,user:S.user,view:S.view,area:S.area,q:S.q,modal:S.modal,fm:S.fromMaster});};
 const savePV=()=>{if(IS_PREVIEW)LS.set('acapp_pv',{users:PV.users,master:PV.master,units:PV.units});};
 function showLoading(m){const o=document.querySelector('#acapp #ldv');if(o)o.remove();$('').insertAdjacentHTML('beforeend','<div class="ld" id="ldv"><span class="spin dk"></span>'+esc(m)+'</div>');}
 function busy(b,on){b.disabled=on;b.innerHTML=on?'<span class="spin"></span>Menyimpan...':'Simpan';}
-function closeM(){const m=document.querySelector('#acapp #md');if(m)m.classList.remove('on');S.modal=null;LS.del('acapp_draft');saveState();}
+function closeM(){const m=document.querySelector('#acapp #md');if(m)m.classList.remove('on');const bx=document.querySelector('#acapp #mbx');if(bx)bx.classList.remove('wide');S.fromMaster=null;S.modal=null;LS.del('acapp_draft');saveState();}
 
 // ===== DATA DUMMY (Mode Preview) =====
 const PV={
@@ -194,9 +198,9 @@ async function loadAll(){
 function logout(){S.user=null;S.token='';S.modal=null;LS.del('acapp_s');LS.del('acapp_draft');showLogin();}
 
 // ===== RENDER UTAMA =====
-const NAV=[['dashboard','▦','Dashboard'],['units','☰','Data Unit'],['input','＋','Input'],['master','⌖','Master'],['users','☺','User']];
+const NAV=[['dashboard','▦','Dashboard'],['units','☰','Data Unit'],['input','＋','Input'],['master','⌖','Master Data'],['users','☺','User']];
 function render(){
- saveState();const nav=NAV.filter(n=>(n[0]!=='input'||canEdit())&&((n[0]!=='master'&&n[0]!=='users')||isAdmin()));
+ saveState();const nav=NAV.filter(n=>(n[0]!=='input'||canEdit())&&(n[0]!=='users'||isAdmin()));
  $('').innerHTML=`<div class="app"><aside class="side"><div class="brand"><div class="logo" style="width:36px;height:36px;font-size:18px">❄</div>AC Unit</div>
  ${nav.map(n=>`<button class="nav ${S.view===n[0]?'on':''}" data-v="${n[0]}"><i>${n[1]}</i>${n[2]}</button>`).join('')}
  <div class="sp"></div><div class="me">${esc(S.user.nama)}<br>${esc(S.user.role)}<br>${myAreas().length===AREAS.length?'Semua area':esc(myAreas().join(', '))}</div><button class="nav" data-v="out"><i>⎋</i>Keluar</button></aside>
@@ -210,7 +214,7 @@ const hero=(t,sub,search)=>`<div class="hero"><div><h2>${t}</h2><p class="muted"
  ${search?`<div class="search">🔍<input id="q" placeholder="Cari toko, lokasi, merk..." value="${esc(S.q)}"><button class="btn sm" id="qb">Cari</button></div>`:''}</div>`;
 function bindSearch(){const q=$('#q');if(!q)return;const go=()=>{S.q=q.value;render();const n=$('#q');n.focus();n.setSelectionRange(n.value.length,n.value.length);};$('#qb').onclick=go;q.onkeydown=e=>{if(e.key==='Enter')go();};}
 const areaTabs=()=>`<div class="tabs">${myAreas().map(a=>`<button class="tab ${S.area===a?'on':''}" data-a="${esc(a)}">${esc(a)}</button>`).join('')}</div>`;
-function bindTabs(){document.querySelectorAll('#acapp .tab').forEach(b=>b.onclick=()=>{S.area=b.dataset.a;render();});}
+function bindTabs(){document.querySelectorAll('#acapp .tab[data-a]').forEach(b=>b.onclick=()=>{S.area=b.dataset.a;render();});}
 
 // ===== DASHBOARD =====
 function vDash(){
@@ -248,12 +252,12 @@ function vUnits(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='unit-ac-'+S.area.replace(/\s+/g,'-')+'.csv';a.click();};
  document.querySelectorAll('#acapp [data-e]').forEach(b=>b.onclick=()=>openUnit(b.dataset.e));
  document.querySelectorAll('#acapp [data-d]').forEach(b=>b.onclick=async()=>{if(!confirm('Hapus data unit AC ini?'))return;
-  const r=await api('delete',{table:'units',id:b.dataset.d});if(!r.ok)return toast(r.msg||'Gagal menghapus');await loadAll();render();toast('Data dihapus');});
+  const un=S.units.find(x=>x.id==b.dataset.d);const r=await api('delete',{table:'units',id:b.dataset.d,sig:un&&un.sig});if(!r.ok)return toast(r.msg||'Gagal menghapus');await loadAll();render();toast('Data dihapus');});
 }
 const opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
-function openUnit(id){
- let u=id?S.units.find(x=>x.id==id):{area:S.area||myAreas()[0],jenis:JENIS[0],kondisi:'Normal',jumlah:1};
- S.modal={t:'unit',id:id||null};saveState();const dr=LS.get('acapp_draft');if(dr&&dr.id===(id||null))u=Object.assign({},u,dr.u);
+function openUnit(id,pre){
+ let u=id?S.units.find(x=>x.id==id):Object.assign({area:S.area||myAreas()[0],jenis:JENIS[0],kondisi:'Normal',jumlah:1},pre||{});
+ $('#mbx').classList.remove('wide');S.modal={t:'unit',id:id||null};saveState();const dr=LS.get('acapp_draft');if(dr&&dr.id===(id||null)&&!pre)u=Object.assign({},u,dr.u);
  const kp=(u.kapasitas||'').split(' '),kv=kp[0]||'',ku=kp[1]||'PK';
  $('#mbx').innerHTML=`<h3 style="font-size:18px">${id?'Ubah':'Tambah'} Unit AC</h3><p class="muted">Kolom bertanda <b style="color:#c0392b">*</b> wajib diisi.</p><div class="f2">
  <div><label>Area<b style="color:#c0392b"> *</b></label><select id="fa">${opt(myAreas(),u.area)}</select></div><div><label>Lokasi / Mall<b style="color:#c0392b"> *</b></label><div style="position:relative"><input id="fl" autocomplete="off" placeholder="Ketik untuk mencari lokasi / mall"><div class="dd" id="fll"></div></div></div>
@@ -283,9 +287,9 @@ function openUnit(id){
  $('#fy').oninput=()=>{const t=$('#fy').value;$('#fz').value=t?usia(t)+' tahun':'';};
  const dsave=()=>LS.set('acapp_draft',{id:id||null,u:{area:$('#fa').value,lokasi:$('#fl').value,toko:$('#ft').value,jenis:$('#fj').value,jumlah:$('#fn').value,kapasitas:$('#fk').value?$('#fk').value+' '+$('#fu').value:'',merk:$('#fm').value,lokasi_ac:$('#fx').value,tahun:$('#fy').value,kondisi:$('#fc').value,keterangan:$('#fe').value}});
  $('#mbx').oninput=dsave;$('#mbx').onchange=dsave;
- $('#fcx').onclick=()=>closeM();
+ $('#fcx').onclick=()=>{const fm=S.fromMaster;closeM();if(fm)openDetail(fm);};
  $('#fs').onclick=async()=>{
-  const row={id:id||undefined,area:$('#fa').value,lokasi:norm(),toko:$('#ft').value,jenis:$('#fj').value,jumlah:Number($('#fn').value),
+  const row={id:id||undefined,sig:id?u.sig:undefined,area:$('#fa').value,lokasi:norm(),toko:$('#ft').value,jenis:$('#fj').value,jumlah:Number($('#fn').value),
    kapasitas:$('#fk').value?$('#fk').value+' '+$('#fu').value:'',merk:$('#fm').value.trim(),lokasi_ac:$('#fx').value.trim(),tahun:$('#fy').value?Number($('#fy').value):'',
    usia:usia($('#fy').value),kondisi:$('#fc').value,keterangan:$('#fe').value.trim()};
   document.querySelectorAll('#acapp .inv').forEach(e=>e.classList.remove('inv'));
@@ -297,21 +301,48 @@ function openUnit(id){
   if(row.tahun<1980||row.tahun>REF_YEAR){$('#fy').classList.add('inv');return $('#fr').textContent='Tahun pemasangan harus antara 1980 dan '+REF_YEAR+'.';}
   const sb=$('#fs');busy(sb,true);$('#fr').textContent='';
   const r=await api('save',{table:'units',row:row});if(!r.ok){busy(sb,false);return $('#fr').textContent=r.msg||'Gagal menyimpan';}
-  await loadAll();closeM();S.area=row.area;S.view='units';render();toast('Data tersimpan');};
+  const fm=S.fromMaster;await loadAll();closeM();S.area=row.area;if(!fm)S.view='units';render();toast('Data tersimpan');if(fm)openDetail(fm);};
 }
 
 // ===== MASTER LOKASI (Admin) =====
+const unitsOf=m=>S.units.filter(u=>u.area===m.area&&u.lokasi===m.lokasi&&u.toko===m.toko);
 function vMaster(){
- const q=S.q.toLowerCase(),L=S.master.filter(m=>m.area===S.area&&(!q||(m.lokasi+' '+m.toko).toLowerCase().includes(q)));
- $('#mn').innerHTML=hero('MASTER LOKASI','Daftar lokasi/mall dan toko per area',true)+areaTabs()+
- `<div class="card"><div class="bar-top"><h3>${esc(S.area)} · ${L.length} toko</h3><button class="btn sm" id="ad">+ Tambah Lokasi</button></div><div class="tw"><table><tr><th>Toko / Brand · Lokasi / Mall</th><th></th></tr>
- ${L.slice(0,300).map(m=>`<tr><td class="ttl"><b>${esc(m.toko)}</b><br><span class="muted">${esc(m.lokasi)}</span></td><td class="act" style="white-space:nowrap"><button class="btn sec sm" data-e="${esc(m.id)}">Ubah</button> <button class="btn sec sm" data-d="${esc(m.id)}">Hapus</button></td></tr>`).join('')||'<tr><td colspan="3" class="empty">Belum ada data master.</td></tr>'}</table></div></div>`;
- bindSearch();bindTabs();$('#ad').onclick=()=>openMaster();
+ const q=S.q.toLowerCase(),f=S.mf||'all';
+ const base=S.master.filter(m=>m.area===S.area).map(m=>({m:m,L:unitsOf(m)})),filled=base.filter(x=>x.L.length).length;
+ const L=base.filter(x=>(f==='all'||(f==='done'?x.L.length>0:x.L.length===0))&&(!q||(x.m.lokasi+' '+x.m.toko).toLowerCase().includes(q)));
+ $('#mn').innerHTML=hero('MASTER DATA','Daftar lokasi &amp; toko di area Anda. Klik toko untuk melihat data unit AC yang sudah diisi',true)+areaTabs()+
+ `<div class="card"><div class="bar-top"><h3>${esc(S.area)} · ${base.length} toko · ${filled} sudah terisi</h3>${isAdmin()?'<button class="btn sm" id="ad">+ Tambah Lokasi</button>':''}</div>
+ <div class="tabs" style="margin:10px 0 12px">${[['all','Semua ('+base.length+')'],['done','Sudah terisi ('+filled+')'],['todo','Belum terisi ('+(base.length-filled)+')']].map(x=>`<button class="tab ${f===x[0]?'on':''}" data-f="${x[0]}">${x[1]}</button>`).join('')}</div>
+ <div class="tw"><table><tr><th>Toko / Brand · Lokasi / Mall</th><th>Unit AC</th><th>Status</th><th></th></tr>
+ ${L.map(x=>{const m=x.m,n=sum(x.L,u=>u.jumlah);return `<tr class="clk" data-m="${esc(m.id)}"><td class="ttl"><b>${esc(m.toko)}</b><br><span class="muted">${esc(m.lokasi)}</span></td><td data-l="Unit AC">${x.L.length?n+' unit ('+x.L.length+' baris)':'-'}</td><td data-l="Status"><span class="bd ${x.L.length?'b-n':'b-s'}">${x.L.length?'Terisi':'Belum diisi'}</span></td><td class="act" style="white-space:nowrap"><button class="btn sec sm" data-vw="${esc(m.id)}">Lihat Data</button>${isAdmin()?` <button class="btn sec sm" data-e="${esc(m.id)}">Ubah</button> <button class="btn sec sm" data-d="${esc(m.id)}">Hapus</button>`:''}</td></tr>`;}).join('')||'<tr><td colspan="4" class="empty">Tidak ada data yang cocok.</td></tr>'}</table></div></div>`;
+ bindSearch();bindTabs();
+ document.querySelectorAll('#acapp .tab[data-f]').forEach(b=>b.onclick=()=>{S.mf=b.dataset.f;render();});
+ document.querySelectorAll('#acapp tr[data-m]').forEach(r=>r.onclick=e=>{if(e.target.closest('button'))return;openDetail(r.dataset.m);});
+ document.querySelectorAll('#acapp [data-vw]').forEach(b=>b.onclick=()=>openDetail(b.dataset.vw));
+ const ad=$('#ad');if(ad)ad.onclick=()=>openMaster();
  document.querySelectorAll('#acapp [data-e]').forEach(b=>b.onclick=()=>openMaster(b.dataset.e));
  document.querySelectorAll('#acapp [data-d]').forEach(b=>b.onclick=async()=>{if(!confirm('Hapus lokasi ini?'))return;const r=await api('delete',{table:'master',id:b.dataset.d});if(!r.ok)return toast(r.msg||'Gagal');await loadAll();render();toast('Data dihapus');});
 }
+function openDetail(mid){
+ const m=S.master.find(x=>x.id==mid);if(!m)return;
+ const L=unitsOf(m),ed=canEdit();
+ S.modal={t:'detail',id:mid};saveState();
+ $('#mbx').classList.add('wide');
+ $('#mbx').innerHTML=`<div class="bar-top"><div><h3 style="font-size:18px">${esc(m.toko)}</h3><p class="muted">${esc(m.lokasi)} · ${esc(m.area)}</p></div><button class="btn sec sm" id="dc">Tutup</button></div>
+ <p class="muted" style="margin:10px 0">${L.length?L.length+' baris data · '+sum(L,u=>u.jumlah)+' unit AC':''}</p>
+ ${L.length?`<div class="tw"><table><tr><th>Jenis AC · Jumlah</th><th>Kapasitas</th><th>Merk</th><th>Lokasi AC</th><th>Tahun</th><th>Usia</th><th>Kondisi</th><th>Keterangan</th>${ed?'<th></th>':''}</tr>
+ ${L.map(u=>`<tr><td class="ttl"><b>${esc(u.jenis)}</b> · ${esc(u.jumlah)} unit</td><td data-l="Kapasitas">${esc(u.kapasitas)}</td><td data-l="Merk">${esc(u.merk)}</td><td data-l="Lokasi AC">${esc(u.lokasi_ac)}</td><td data-l="Tahun">${esc(u.tahun)}</td><td data-l="Usia">${u.usia===''?'-':esc(u.usia)+' th'}</td><td data-l="Kondisi"><span class="bd ${bcls(u.kondisi)}">${esc(u.kondisi)}</span></td><td data-l="Keterangan">${esc(u.keterangan)}</td>${ed?`<td class="act" style="white-space:nowrap"><button class="btn sec sm" data-ue="${esc(u.id)}">Ubah</button> <button class="btn sec sm" data-ud="${esc(u.id)}">Hapus</button></td>`:''}</tr>`).join('')}</table></div>`:'<div class="empty">Belum ada data unit AC untuk toko ini.</div>'}
+ ${ed?'<div style="margin-top:14px"><button class="btn" id="da">+ Tambah Unit AC</button></div>':''}`;
+ $('#md').classList.add('on');
+ $('#dc').onclick=closeM;
+ const da=$('#da');if(da)da.onclick=()=>{S.fromMaster=mid;openUnit(undefined,{area:m.area,lokasi:m.lokasi,toko:m.toko});};
+ document.querySelectorAll('#acapp #mbx [data-ue]').forEach(b=>b.onclick=()=>{S.fromMaster=mid;openUnit(b.dataset.ue);});
+ document.querySelectorAll('#acapp #mbx [data-ud]').forEach(b=>b.onclick=async()=>{if(!confirm('Hapus data unit AC ini?'))return;
+  const un=S.units.find(x=>x.id==b.dataset.ud);const r=await api('delete',{table:'units',id:b.dataset.ud,sig:un&&un.sig});
+  if(!r.ok)return toast(r.msg||'Gagal menghapus');await loadAll();render();openDetail(mid);toast('Data dihapus');});
+}
 function openMaster(id){
- const m=id?S.master.find(x=>x.id==id):{area:S.area,lokasi:'',toko:''};S.modal={t:'master',id:id||null};saveState();
+ const m=id?S.master.find(x=>x.id==id):{area:S.area,lokasi:'',toko:''};$('#mbx').classList.remove('wide');S.modal={t:'master',id:id||null};saveState();
  $('#mbx').innerHTML=`<h3 style="font-size:18px">${id?'Ubah':'Tambah'} Lokasi</h3><label>Area</label><select id="ma">${opt(AREAS,m.area)}</select><label>Lokasi / Mall</label><input id="ml" value="${esc(m.lokasi)}"><label>Toko / Brand</label><input id="mt" value="${esc(m.toko)}">
  <div class="err" id="fr"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn sec" id="fcx">Batal</button><button class="btn" id="fs">Simpan</button></div>`;
  $('#md').classList.add('on');$('#fcx').onclick=()=>closeM();
@@ -331,7 +362,7 @@ function vUsers(){
   if(!confirm('Hapus user ini?'))return;const r=await api('delete',{table:'users',id:u.id});if(!r.ok)return toast(r.msg||'Gagal');await loadAll();render();toast('User dihapus');});
 }
 function openUser(id){
- const u=id?S.users.find(x=>x.id==id):{role:'Operator',areas:'ALL',status:'Aktif'};S.modal={t:'user',id:id||null};saveState();
+ const u=id?S.users.find(x=>x.id==id):{role:'Operator',areas:'ALL',status:'Aktif'};$('#mbx').classList.remove('wide');S.modal={t:'user',id:id||null};saveState();
  $('#mbx').innerHTML=`<h3 style="font-size:18px">${id?'Ubah':'Tambah'} User</h3><div class="f2"><div><label>Username</label><input id="uu" value="${esc(u.username)}" ${id?'readonly':''}></div><div><label>Password ${id?'(kosongkan jika tidak diubah)':''}</label><input id="up" type="password"></div>
  <div><label>Nama</label><input id="un" value="${esc(u.nama)}"></div><div><label>Role</label><select id="ur">${opt(['Admin','Operator','Viewer'],u.role)}</select></div>
  <div><label>Status</label><select id="us">${opt(['Aktif','Nonaktif'],u.status)}</select></div></div>
@@ -354,12 +385,13 @@ function openUser(id){
  S.user=st.user;S.token=st.token;
  $('').innerHTML='';showLoading('Memuat halaman terakhir...');
  if(!(await loadAll())){const m=S.loadErr;S.user=null;S.token='';LS.del('acapp_s');return showLogin(m||'Sesi berakhir, silakan login ulang');}
- const ok=['dashboard','units'].concat(isAdmin()?['master','users']:[]);
+ const ok=['dashboard','units','master'].concat(isAdmin()?['users']:[]);
  S.view=ok.includes(st.view)?st.view:'dashboard';
- S.area=myAreas().includes(st.area)?st.area:myAreas()[0];S.q=st.q||'';S.modal=st.modal||null;
+ S.area=myAreas().includes(st.area)?st.area:myAreas()[0];S.q=st.q||'';S.modal=st.modal||null;S.fromMaster=st.fm||null;
  render();
  const m=S.modal;if(!m)return;
  if(m.t==='unit'&&canEdit()&&(!m.id||S.units.some(x=>x.id==m.id)))openUnit(m.id||undefined);
+ else if(m.t==='detail'&&S.master.some(x=>x.id==m.id))openDetail(m.id);
  else if(m.t==='master'&&isAdmin()&&(!m.id||S.master.some(x=>x.id==m.id)))openMaster(m.id||undefined);
  else if(m.t==='user'&&isAdmin()&&(!m.id||S.users.some(x=>x.id==m.id)))openUser(m.id||undefined);
  else closeM();
