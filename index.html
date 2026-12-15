@@ -194,6 +194,7 @@ async function api(action,d){
   if(action==='save'){const t=PV[d.table],r=Object.assign({},d.row);
    if(r.id){const i=t.findIndex(x=>x.id==r.id);t[i]=Object.assign({},t[i],r);}else{r.id=d.table[0].toUpperCase()+Date.now();t.push(r);}
    savePV();return {ok:true,data:r};}
+  if(action==='import'){d.rows.forEach(r=>{const x=Object.assign({},r);delete x.no;x.id='D'+Date.now()+Math.random().toString(36).slice(2,6);PV.units.push(x);});savePV();return {ok:true,added:d.rows.length,skipped:[]};}
   if(action==='delete'){PV[d.table]=PV[d.table].filter(x=>x.id!=d.id);savePV();return {ok:true};}
  }
  try{
@@ -276,12 +277,12 @@ function filtU(){const q=S.q.toLowerCase();return S.units.filter(u=>u.area===S.a
 function vUnits(){
  const L=filtU();
  $('#mn').innerHTML=hero('DATA UNIT AC','Daftar unit AC per area kerja',true)+areaTabs()+
- `<div class="card"><div class="bar-top"><h3>${esc(S.area)} · ${L.length} baris · ${sum(L,u=>u.jumlah)} unit</h3><div style="display:flex;gap:8px"><button class="btn sec sm" id="ex">Ekspor CSV</button>${canEdit()?'<button class="btn sm" id="ad">+ Tambah Unit</button>':''}</div></div>
+ `<div class="card"><div class="bar-top"><h3>${esc(S.area)} · ${L.length} baris · ${sum(L,u=>u.jumlah)} unit</h3><div style="display:flex;gap:8px"><button class="btn sec sm" id="ex">Ekspor CSV</button>${canEdit()?'<button class="btn sec sm" id="im">Import</button><button class="btn sm" id="ad">+ Tambah Unit</button>':''}</div></div>
  <div class="tw"><table><tr><th>Lokasi / Toko</th><th>Jenis</th><th>Jml</th><th>Kapasitas</th><th>Merk</th><th>Lokasi AC</th><th>Tahun</th><th>Usia</th><th>Kondisi</th><th>Keterangan</th><th></th></tr>
  ${L.length?L.map(u=>`<tr><td class="ttl"><b>${esc(u.toko)}</b><br><span class="muted">${esc(u.lokasi)}</span></td><td data-l="Jenis AC">${esc(u.jenis)}</td><td data-l="Jumlah">${esc(u.jumlah)}</td><td data-l="Kapasitas">${esc(u.kapasitas)}</td><td data-l="Merk">${esc(u.merk)}</td><td data-l="Lokasi AC">${esc(u.lokasi_ac)}</td><td data-l="Tahun">${esc(u.tahun)}</td><td data-l="Usia">${u.usia===''?'-':esc(u.usia)+' th'}</td><td data-l="Kondisi"><span class="bd ${bcls(u.kondisi)}">${esc(u.kondisi)}</span></td><td data-l="Keterangan">${esc(u.keterangan)}</td>
  <td class="act" style="white-space:nowrap">${canEdit()?`<button class="btn sec sm" data-e="${esc(u.id)}">Ubah</button> <button class="btn sec sm" data-d="${esc(u.id)}">Hapus</button>`:''}</td></tr>`).join(''):'<tr><td colspan="11" class="empty">Belum ada data. Klik "+ Tambah Unit" untuk mulai mencatat.</td></tr>'}</table></div></div>`;
  bindSearch();bindTabs();
- const ad=$('#ad');if(ad)ad.onclick=()=>openUnit();
+ const ad=$('#ad');if(ad)ad.onclick=()=>openUnit();const im=$('#im');if(im)im.onclick=()=>openImport();
  $('#ex').onclick=()=>{const h=['Area','Lokasi','Toko','Jenis AC','Jumlah','Kapasitas','Merk','Lokasi AC','Tahun','Usia','Kondisi','Keterangan'];
   const rows=L.map(u=>[u.area,u.lokasi,u.toko,u.jenis,u.jumlah,u.kapasitas,u.merk,u.lokasi_ac,u.tahun,u.usia,u.kondisi,u.keterangan]);
   const csv=[h].concat(rows).map(r=>r.map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(',')).join('\n');
@@ -341,6 +342,86 @@ function openUnit(id,pre){
 }
 
 // ===== MASTER LOKASI (Admin) =====
+// ===== IMPORT DATA UNIT =====
+const HMAP={area:['area'],lokasi:['lokasi','lokasimall','mall'],toko:['toko','tokobrand','brand'],jenis:['jenis','jenisac'],jumlah:['jumlah','jml','qty'],kapasitas:['kapasitas','kapasitasac','pk'],merk:['merk','merek'],lokasi_ac:['lokasiac','letak','letakac'],tahun:['tahun','tahunpemasangan'],kondisi:['kondisi'],keterangan:['keterangan','catatan']};
+const nh=s=>String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]/g,'');
+let IM=null;
+function loadXlsx(){return new Promise((res,rej)=>{if(window.XLSX)return res();const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Gagal memuat pustaka Excel. Periksa koneksi internet.'));document.head.appendChild(s);});}
+function readFile(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(new Error('File tidak bisa dibaca'));r.readAsArrayBuffer(f);});}
+function validateImport(raw){
+ const mk=new Set(S.master.map(m=>m.area+'|'+m.lokasi+'|'+m.toko)),ex=new Set(),dk=r=>[r.area,r.lokasi,r.toko,r.jenis,r.kapasitas,r.merk,r.lokasi_ac,r.tahun].join('|').toUpperCase();
+ S.units.forEach(u=>ex.add(dk(u)));
+ const out={valid:[],dup:[],err:[]};
+ raw.forEach((o,i)=>{
+  const r={};for(const k in o){const n=nh(k);for(const f in HMAP)if(HMAP[f].includes(n))r[f]=String(o[k]==null?'':o[k]).trim();}
+  if(Object.values(r).every(v=>v===''))return;
+  const no=i+2,e=[];
+  const a=r.area?AREAS.find(x=>nh(x)===nh(r.area)):S.area;
+  if(!a)e.push('Area "'+r.area+'" tidak dikenal');else if(!myAreas().includes(a))e.push('Tidak punya akses ke area '+a);
+  const lokasi=(r.lokasi||'').toUpperCase(),toko=(r.toko||'').toUpperCase();
+  if(!lokasi)e.push('Lokasi / Mall kosong');if(!toko)e.push('Toko / Brand kosong');
+  if(a&&lokasi&&toko&&!mk.has(a+'|'+lokasi+'|'+toko))e.push('Lokasi/toko tidak ada di Master Data area '+a);
+  const jenis=JENIS.find(x=>nh(x)===nh(r.jenis));if(!jenis)e.push('Jenis AC "'+(r.jenis||'')+'" tidak valid ('+JENIS.join('/')+')');
+  const jml=Number((r.jumlah||'').replace(',','.'));if(!(Number.isInteger(jml)&&jml>=1))e.push('Jumlah harus angka bulat minimal 1');
+  let kap=(r.kapasitas||'');const km=kap.match(/^([\d.,]+)\s*(pk|btu)?$/i);if(km)kap=km[1].replace(',','.')+' '+(km[2]||'PK').toUpperCase();if(!kap)e.push('Kapasitas kosong');
+  if(!r.merk)e.push('Merk kosong');if(!r.lokasi_ac)e.push('Lokasi AC kosong');
+  const th=Number(r.tahun);if(!(Number.isInteger(th)&&th>=1980&&th<=REF_YEAR))e.push('Tahun pemasangan harus 1980-'+REF_YEAR);
+  const kn=nh(r.kondisi),kond=KONDISI.find(x=>nh(x)===kn)||(kn==='servis'?'Perlu Servis':'');if(!kond)e.push('Kondisi "'+(r.kondisi||'')+'" tidak valid ('+KONDISI.join('/')+')');
+  if(e.length)return out.err.push({no:no,msg:e.join('; ')});
+  const row={no:no,area:a,lokasi:lokasi,toko:toko,jenis:jenis,jumlah:jml,kapasitas:kap,merk:r.merk,lokasi_ac:r.lokasi_ac,tahun:th,usia:usia(th),kondisi:kond,keterangan:r.keterangan||''};
+  const k=dk(row);if(ex.has(k))out.dup.push(row);else{ex.add(k);out.valid.push(row);}
+ });
+ return out;
+}
+function showImportPreview(){
+ const sk=$('#iskip').checked,n=IM.valid.length+IM.dup.length+IM.err.length,cnt=IM.valid.length+(sk?0:IM.dup.length);
+ $('#ires').innerHTML='<div class="leg" style="justify-content:flex-start;margin:14px 0 8px"><span><i class="dot" style="background:#7DB87A"></i>Siap diimpor '+IM.valid.length+'</span><span><i class="dot" style="background:#F2CC5C"></i>Duplikat '+IM.dup.length+'</span><span><i class="dot" style="background:#37474F"></i>Bermasalah '+IM.err.length+'</span><span class="muted">dari '+n+' baris</span></div>'+
+  (IM.err.length?'<div class="tw"><table><tr><th>Baris</th><th>Masalah</th></tr>'+IM.err.slice(0,40).map(x=>'<tr><td class="ttl"><b>Baris '+x.no+'</b></td><td data-l="Masalah">'+esc(x.msg)+'</td></tr>').join('')+'</table></div>'+(IM.err.length>40?'<p class="muted">... dan '+(IM.err.length-40)+' baris lain.</p>':''):'');
+ const b=$('#ido');b.disabled=!cnt;b.textContent=cnt?'Import '+cnt+' baris':'Import';
+}
+function dlTemplate(){
+ const m=S.master.find(x=>x.area===S.area)||{lokasi:'',toko:''};
+ const rows=[['Area','Lokasi / Mall','Toko / Brand','Jenis AC','Jumlah','Kapasitas','Merk','Lokasi AC','Tahun Pemasangan','Kondisi','Keterangan'],[S.area,m.lokasi,m.toko,'Split Wall',2,'1.5 PK','Daikin','Area Kasir',2020,'Normal','']];
+ const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='template-import-unit-ac.csv';a.click();
+}
+function openImport(){
+ S.modal=null;saveState();LS.del('acapp_draft');IM=null;
+ $('#mbx').classList.add('wide');
+ $('#mbx').innerHTML='<div class="bar-top"><h3 style="font-size:18px">Import Data Unit AC</h3></div>'+
+ '<p class="muted" style="margin:8px 0 10px">Unggah file Excel (.xlsx, .xls) atau CSV. Baris pertama berisi judul kolom: <b>Area</b> (boleh dikosongkan), <b>Lokasi / Mall</b>, <b>Toko / Brand</b>, <b>Jenis AC</b>, <b>Jumlah</b>, <b>Kapasitas</b>, <b>Merk</b>, <b>Lokasi AC</b>, <b>Tahun Pemasangan</b>, <b>Kondisi</b>, Keterangan (opsional). Jika kolom Area tidak ada, data masuk ke area <b>'+esc(S.area)+'</b>. Lokasi dan toko harus sesuai Master Data.</p>'+
+ '<button class="btn sec sm" id="itpl">Unduh Template</button><label>Pilih file</label><input type="file" id="ifile" accept=".xlsx,.xls,.csv">'+
+ '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="iskip" checked style="width:auto"> Lewati data yang sudah ada (duplikat)</label>'+
+ '<div id="ires"></div><div class="err" id="fr"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn sec" id="icx">Batal</button><button class="btn" id="ido" disabled>Import</button></div>';
+ $('#md').classList.add('on');
+ $('#icx').onclick=()=>{closeM();render();};
+ $('#itpl').onclick=dlTemplate;
+ $('#iskip').onchange=()=>{if(IM)showImportPreview();};
+ $('#ifile').onchange=async()=>{
+  const f=$('#ifile').files[0];IM=null;$('#ires').innerHTML='';$('#fr').textContent='';$('#ido').disabled=true;$('#ido').textContent='Import';if(!f)return;
+  $('#ires').innerHTML='<p class="muted" style="margin:12px 0"><span class="spin dk" style="width:18px;height:18px;border-width:3px;display:inline-block;vertical-align:-4px;margin-right:8px"></span>Membaca file...</p>';
+  try{
+   await loadXlsx();const wb=XLSX.read(await readFile(f),{type:'array'});
+   const raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
+   if(!raw.length){$('#ires').innerHTML='';return $('#fr').textContent='File kosong.';}
+   if(raw.length>2000){$('#ires').innerHTML='';return $('#fr').textContent='Maksimal 2000 baris per file. Pecah file menjadi beberapa bagian.';}
+   const keys=Object.keys(raw[0]).map(nh);
+   if(!keys.some(k=>HMAP.toko.includes(k))||!keys.some(k=>HMAP.lokasi.includes(k))){$('#ires').innerHTML='';return $('#fr').textContent='Judul kolom tidak dikenali. Gunakan template yang disediakan.';}
+   IM=validateImport(raw);showImportPreview();
+  }catch(e){$('#ires').innerHTML='';$('#fr').textContent=e.message||'Gagal membaca file';}
+ };
+ $('#ido').onclick=async()=>{
+  if(!IM)return;const rows=IM.valid.concat($('#iskip').checked?[]:IM.dup);if(!rows.length)return;
+  const b=$('#ido');b.disabled=true;$('#fr').textContent='';let done=0,rej=0;
+  for(let i=0;i<rows.length;i+=150){
+   b.innerHTML='<span class="spin"></span>Mengimpor '+done+'/'+rows.length;
+   const r=await api('import',{table:'units',rows:rows.slice(i,i+150)});
+   if(!r.ok){$('#fr').textContent=(r.msg||'Gagal mengimpor')+(done?' ('+done+' baris sudah masuk)':'');b.disabled=false;b.textContent='Import';if(done)await loadAll();return;}
+   done+=r.added;rej+=(r.skipped||[]).length;
+  }
+  await loadAll();closeM();render();toast(done+' baris berhasil diimpor'+(rej?', '+rej+' ditolak server':''));
+ };
+}
 const unitsOf=m=>S.units.filter(u=>u.area===m.area&&u.lokasi===m.lokasi&&u.toko===m.toko);
 function vMaster(){
  const q=S.q.toLowerCase(),f=S.mf||'all';
