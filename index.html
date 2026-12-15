@@ -110,10 +110,46 @@
 #acapp td.act{justify-content:flex-end;padding-top:8px;gap:8px}
 #acapp td.empty{display:block;text-align:center}
 }
+/* Perangkat HP terdeteksi otomatis (class hp dipasang oleh script) */
+#acapp.hp .app{flex-direction:column;padding:10px;padding-bottom:92px}
+#acapp.hp .side{position:fixed;left:10px;right:10px;bottom:10px;top:auto;width:auto;height:auto;flex-direction:row;border-radius:20px;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:4;justify-content:space-around;gap:0}
+#acapp.hp .side .brand,#acapp.hp .side .sp,#acapp.hp .side .me{display:none}
+#acapp.hp .nav{flex:1;min-width:0;flex-direction:column;gap:2px;font-size:10px;padding:7px 2px;text-align:center;align-items:center;width:auto;min-height:44px}
+#acapp.hp .hero{padding:18px;border-radius:22px}#acapp.hp .hero h2{font-size:21px}
+#acapp.hp .search{width:100%;min-width:0}
+#acapp.hp .g4{grid-template-columns:repeat(2,1fr)}#acapp.hp .g2{grid-template-columns:1fr}
+#acapp.hp .stat b{font-size:24px}
+#acapp.hp .tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#acapp.hp .tab{flex:none}
+#acapp.hp input,#acapp.hp select,#acapp.hp textarea{font-size:16px}
+#acapp.hp .btn{min-height:40px}#acapp.hp .btn.sm{min-height:36px}
+#acapp.hp .f2{grid-template-columns:1fr}
+#acapp.hp .modal{align-items:flex-end;padding:0}
+#acapp.hp .mb{max-width:none;border-radius:24px 24px 0 0;max-height:94vh;padding:20px}
+#acapp.hp .toast{bottom:96px;max-width:90%;text-align:center}
+#acapp.hp .tw{overflow:visible}
+#acapp.hp table{min-width:0}
+#acapp.hp table,#acapp.hp tbody,#acapp.hp tr,#acapp.hp td{display:block;width:100%}
+#acapp.hp th{display:none}
+#acapp.hp tr{background:#F7F9F8;border-radius:16px;padding:12px;margin-bottom:10px}
+#acapp.hp td{border:0;padding:3px 0;display:flex;justify-content:space-between;gap:12px;text-align:right}
+#acapp.hp td[data-l]::before{content:attr(data-l);color:#8A979C;font-size:12px;text-align:left;flex:none}
+#acapp.hp td.ttl{display:block;text-align:left;font-size:15px;padding-bottom:6px}
+#acapp.hp td.act{justify-content:flex-end;padding-top:8px;gap:8px}
+#acapp.hp td.empty{display:block;text-align:center}
 </style>
 <div id="acapp"></div>
 <script>
 //<![CDATA[
+// DETEKSI HP OTOMATIS: pasang viewport responsif + class hp, tanpa perlu memilih mode
+(function(){try{
+ var sw=Math.min(screen.width||0,screen.height||0);
+ var phone=(sw>0&&sw<=600)||/Android.+Mobile|iPhone|iPod|Windows Phone/i.test(navigator.userAgent);
+ if(!phone)return;
+ var v=document.querySelector('meta[name=viewport]');
+ if(!v){v=document.createElement('meta');v.setAttribute('name','viewport');document.head.appendChild(v);}
+ v.setAttribute('content','width=device-width, initial-scale=1, viewport-fit=cover');
+ document.getElementById('acapp').classList.add('hp');
+}catch(e){}})();
 // KONFIGURASI APLIKASI
 // UBAH IS_PREVIEW KE false JIKA AKAN DI-DEPLOY KE BLOGGER
 const IS_PREVIEW = false; // Set default true untuk Canvas
