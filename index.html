@@ -86,6 +86,11 @@
 #acapp .dd div:hover{background:#EAF1EC}
 #acapp .dd .none{color:#8A979C;cursor:default}
 #acapp tr.clk{cursor:pointer}
+#acapp .stat.clk{cursor:pointer;transition:.15s;position:relative}
+#acapp .stat.clk:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(38,50,56,.12)}
+#acapp .stat.clk:after{content:'Lihat data ›';position:absolute;right:14px;bottom:10px;font-size:11px;color:#8A979C}
+#acapp .kq{margin:12px 0 10px;display:flex;gap:8px;flex-wrap:wrap}
+#acapp .kq input{flex:1;min-width:180px}
 #acapp tr.clk:hover td{background:#F4F8F5}
 #acapp .mb.wide{max-width:900px}
 #acapp .mb table{min-width:640px}
@@ -317,13 +322,47 @@ function vDash(){
  const pct=x=>tot?x/tot*100:0,c1=pct(n),c2=c1+pct(s);
  const jn=JENIS.map(j=>{const L=U.filter(u=>u.jenis===j),t=sum(L,u=>u.jumlah);return{j,t,n:sum(L.filter(u=>u.kondisi==='Normal'),u=>u.jumlah),s:sum(L.filter(u=>u.kondisi==='Perlu Servis'),u=>u.jumlah),r:sum(L.filter(u=>u.kondisi==='Rusak'),u=>u.jumlah)};}).filter(x=>x.t);
  $('#mn').innerHTML=hero('AC UNIT MANAGEMENT SYSTEM','Sistem Pencatatan &amp; Pemantauan Unit AC · Area: '+esc(myAreas().length===AREAS.length?'Semua area':myAreas().join(', '))+(IS_PREVIEW?' <span class="pv">PREVIEW</span>':''),false)+
- `<div class="grid g4"><div class="card stat"><b>${tot}</b><span>Total Unit AC</span></div><div class="card stat"><b style="color:#3d7a3a">${n}</b><span>Normal</span></div>
- <div class="card stat"><b style="color:#b08900">${s}</b><span>Perlu Servis</span></div><div class="card stat"><b>${r}</b><span>Rusak</span></div>
+ `<div class="grid g4"><div class="card stat"><b>${tot}</b><span>Total Unit AC</span></div><div class="card stat clk" data-k="Normal" title="Klik untuk lihat data"><b style="color:#3d7a3a">${n}</b><span>Normal</span></div>
+ <div class="card stat clk" data-k="Perlu Servis" title="Klik untuk lihat data"><b style="color:#b08900">${s}</b><span>Perlu Servis</span></div><div class="card stat clk" data-k="Rusak" title="Klik untuk lihat data"><b>${r}</b><span>Rusak</span></div>
  <div class="card stat"><b>${avg}</b><span>Rata-rata usia (tahun)</span></div></div>
  <div class="grid g2"><div class="card"><h3>Unit AC per Area</h3><div class="bars">${pa.map(x=>`<div class="bar">${x.v}<div style="height:${x.v/mx*120}px"></div><span style="margin-top:6px">${esc(x.a.replace('Area ','A').replace('Jawa Barat-Timur','Jabar-Timur'))}</span></div>`).join('')}</div></div>
  <div class="card"><h3>Distribusi Kondisi</h3><div class="donut" style="background:conic-gradient(#7DB87A 0 ${c1}%,#F2CC5C ${c1}% ${c2}%,#37474F ${c2}% 100%)"><div>${tot}</div></div>
  <div class="leg"><span><i class="dot" style="background:#7DB87A"></i>Normal ${n}</span><span><i class="dot" style="background:#F2CC5C"></i>Servis ${s}</span><span><i class="dot" style="background:#37474F"></i>Rusak ${r}</span></div></div></div>
  <div class="card"><h3>Kondisi per Jenis AC</h3>${jn.length?jn.map(x=>`<div class="row"><span>${esc(x.j)} (${x.t})</span><div class="stack"><i style="width:${x.n/x.t*100}%;background:#7DB87A"></i><i style="width:${x.s/x.t*100}%;background:#F2CC5C"></i><i style="width:${x.r/x.t*100}%;background:#37474F"></i></div></div>`).join(''):'<div class="empty">Belum ada data unit AC.</div>'}</div>`;
+ document.querySelectorAll('#acapp .stat[data-k]').forEach(c=>c.onclick=()=>openKond(c.dataset.k,'ALL'));
+}
+
+// ===== DETAIL KONDISI (klik kartu Normal / Perlu Servis / Rusak) =====
+function openKond(k,ar,qs){
+ ar=ar||'ALL';qs=qs||'';
+ const base=S.units.filter(u=>myAreas().includes(u.area)&&u.kondisi===k);
+ S.modal={t:'kond',k:k,a:ar};saveState();
+ $('#mbx').classList.add('wide');
+ const areas=myAreas().filter(a=>base.some(u=>u.area===a));
+ if(ar!=='ALL'&&!areas.includes(ar))ar='ALL';
+ const kc=k==='Normal'?'#3d7a3a':k==='Rusak'?'#37474F':'#b08900';
+ $('#mbx').innerHTML=`<div class="bar-top"><div><h3 style="font-size:18px">Unit AC · <span style="color:${kc}">${esc(k)}</span></h3><p class="muted" id="kinfo"></p></div><div style="display:flex;gap:8px"><button class="btn sec sm" id="kex">Ekspor CSV</button><button class="btn sec sm" id="kc">Tutup</button></div></div>
+ <div class="kq"><input id="kq" placeholder="Cari toko, lokasi, merk, jenis AC..." value="${esc(qs)}"></div>
+ <div class="tabs" id="ktabs"><button class="tab ${ar==='ALL'?'on':''}" data-ka="ALL">Semua area (${sum(base,u=>u.jumlah)})</button>${areas.map(a=>`<button class="tab ${ar===a?'on':''}" data-ka="${esc(a)}">${esc(a)} (${sum(base.filter(u=>u.area===a),u=>u.jumlah)})</button>`).join('')}</div>
+ <div id="kbody" style="margin-top:12px"></div>`;
+ $('#md').classList.add('on');
+ let cur=[];
+ const draw=()=>{
+  const q=$('#kq').value.trim().toLowerCase();
+  cur=base.filter(u=>(ar==='ALL'||u.area===ar)&&(!q||[u.area,u.lokasi,u.toko,u.merk,u.jenis,u.lokasi_ac,u.kapasitas,u.keterangan].join(' ').toLowerCase().includes(q)))
+   .sort((a,b)=>String(a.area).localeCompare(b.area)||String(a.lokasi).localeCompare(b.lokasi)||String(a.toko).localeCompare(b.toko));
+  $('#kinfo').textContent=cur.length+' baris data · '+sum(cur,u=>u.jumlah)+' unit AC';
+  $('#kbody').innerHTML=cur.length?`<div class="tw"><table><tr><th>Lokasi / Toko</th><th>Area</th><th>Jenis AC · Jumlah</th><th>Kapasitas</th><th>Merk</th><th>Lokasi AC</th><th>Tahun</th><th>Usia</th><th>Kondisi</th><th>Keterangan</th></tr>
+  ${cur.map(u=>`<tr><td class="ttl"><b>${esc(u.toko)}</b><br><span class="muted">${esc(u.lokasi)}</span></td><td data-l="Area">${esc(u.area)}</td><td data-l="Jenis AC"><b>${esc(u.jenis)}</b> · ${esc(u.jumlah)} unit</td><td data-l="Kapasitas">${esc(u.kapasitas)}</td><td data-l="Merk">${esc(u.merk)}</td><td data-l="Lokasi AC">${esc(u.lokasi_ac)}</td><td data-l="Tahun">${esc(u.tahun)}</td><td data-l="Usia">${u.usia===''||u.usia==null?'-':esc(u.usia)+' th'}</td><td data-l="Kondisi"><span class="bd ${bcls(u.kondisi)}">${esc(u.kondisi)}</span></td><td data-l="Keterangan">${esc(u.keterangan)}</td></tr>`).join('')}</table></div>`:'<div class="empty">Tidak ada unit AC dengan kondisi ini.</div>';
+ };
+ draw();
+ $('#kq').oninput=draw;
+ $('#kc').onclick=closeM;
+ document.querySelectorAll('#acapp #ktabs [data-ka]').forEach(b=>b.onclick=()=>openKond(k,b.dataset.ka,$('#kq').value));
+ $('#kex').onclick=()=>{const h=['Area','Lokasi','Toko','Jenis AC','Jumlah','Kapasitas','Merk','Lokasi AC','Tahun','Usia','Kondisi','Keterangan'];
+  const rows=cur.map(u=>[u.area,u.lokasi,u.toko,u.jenis,u.jumlah,u.kapasitas,u.merk,u.lokasi_ac,u.tahun,u.usia,u.kondisi,u.keterangan]);
+  const csv=[h].concat(rows).map(r=>r.map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='unit-ac-'+k.replace(/\s+/g,'-').toLowerCase()+'.csv';a.click();};
 }
 
 // ===== DATA UNIT =====
@@ -564,6 +603,7 @@ function openUser(id){
  const m=S.modal;if(!m)return;
  if(m.t==='unit'&&canEdit()&&(!m.id||S.units.some(x=>x.id==m.id)))openUnit(m.id||undefined);
  else if(m.t==='detail'&&S.master.some(x=>x.id==m.id))openDetail(m.id);
+ else if(m.t==='kond'&&KONDISI.includes(m.k))openKond(m.k,m.a);
  else if(m.t==='master'&&isAdmin()&&(!m.id||S.master.some(x=>x.id==m.id)))openMaster(m.id||undefined);
  else if(m.t==='user'&&isAdmin()&&(!m.id||S.users.some(x=>x.id==m.id)))openUser(m.id||undefined);
  else closeM();
